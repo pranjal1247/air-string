@@ -7,9 +7,10 @@ const fixture = readFileSync('.cache/right_hands.jpg').toString('base64')
 // and a browser MediaStream while never opening a physical capture device.
 async function open(page, mode = 'video') {
   const errors = []
+  const site = new URL('./', test.info().project.use.baseURL).href
   page.on('pageerror', e => errors.push(e.message))
   page.on('request', r => {
-    if (r.url().startsWith('http') && !r.url().startsWith('http://127.0.0.1:')) errors.push('External request ' + r.url())
+    if (r.url().startsWith('http') && !r.url().startsWith(site)) errors.push('External request ' + r.url())
   })
   await page.addInitScript(({ image, mode }) => {
     const stats = window.stats = {
@@ -107,7 +108,7 @@ async function open(page, mode = 'video') {
       return stream
     }
   }, { image: fixture, mode })
-  await page.goto('/')
+  await page.goto(site)
   await expect.poll(() => page.evaluate(() => stats.samples.length)).toBe(20)
   expect(await page.evaluate(() => stats.samples.every(d => d > .4))).toBe(true)
   return errors

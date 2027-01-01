@@ -27,7 +27,7 @@ export class Piano {
       const buffer = await decoder.decodeAudioData(await response.arrayBuffer())
       this.samples.push({ midi, buffer, offset: onset(buffer) })
     }))
-    if (!this.samples.length) throw new Error('Piano samples unavailable. Run npm run assets and reload.')
+    if (!this.samples.length) throw new Error('Piano samples unavailable. Check your connection and reload the page.')
     return results.filter(r => r.status === 'rejected').length
   }
 

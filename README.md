@@ -1,5 +1,7 @@
 # Air String
 
+**[Play Air String in your browser](https://pranjal1247.github.io/air-string/)**
+
 A full-window piano you play with your hands, a mouse or touch. The camera, tracking and audio stay on the device. No microphone, recording, frame uploads, keys or backend.
 
 ## Run locally
@@ -42,5 +44,9 @@ npm run preview
 The first command runs deterministic gesture and geometry tests. The browser suite builds the app, tests dev and preview on loopback ports 5173 and 4173, and uses installed Chrome. For Edge, set `AIR_BROWSER=msedge`. It uses a moving two-hand test image in a simulated stream, real MediaPipe inference and Web Audio. Test physical lighting, tracking speed and speaker latency with your own camera.
 
 Development and build run `npm run assets` automatically. It copies the pinned WASM from npm and checks the included model and 20 individual piano samples. It downloads missing or damaged files and verifies SHA-256. The browser tests also fetch a Google test image once into `.cache`. If setup fails, restore network access, run `npm run assets` and retry. Production files are in `dist/`.
+
+## GitHub Pages
+
+Pushes to `main` run the unit tests, build the app and deploy `dist/` through the [Pages workflow](.github/workflows/pages.yml). Run `npm run test:pages` to check the public site in Chrome with a simulated camera.
 
 The visual reference is [the muted reel by @alapanxart and @alapanx](https://www.instagram.com/reel/DhlTF3mprmZ/). Piano notes are from [Alexander Holm’s Salamander Grand Piano via Tone.js](https://github.com/Tonejs/audio/blob/efd8296360f9526e379bfbe5c1698ff54d6a1d34/salamander/README), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Source files are unchanged. Playback skips leading silence, adjusts gain and transposes notes. See [credits and licenses](public/credits.txt) for all sources.

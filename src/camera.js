@@ -71,7 +71,7 @@ export class Camera {
     return new Promise((resolve, reject) => {
       const worker = this.worker = new Worker(new URL('./hand.worker.js', import.meta.url), { type: 'module' })
       this.cancelLoad = reject
-      this.timer = setTimeout(() => reject(new Error('Tracker initialization timeout')), 15000)
+      this.timer = setTimeout(() => reject(new Error('Tracker initialization timeout')), 30000)
       const fail = error => {
         if (this.cancelLoad) reject(error)
         else this.useFallback(error)
@@ -124,7 +124,7 @@ export class Camera {
   modelError(error) {
     if (this.stopped) return
     console.error(error)
-    this.failure('Hand tracking failed. Run npm run assets and reload, or play with the pointer.')
+    this.failure('Hand tracking failed. Check your connection and try again, or drag across the strings to play.')
   }
 
   ready() {

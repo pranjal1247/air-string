@@ -12,7 +12,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test tests/*.test.js",
-    "test:browser": "node scripts/assets.mjs --test && npm run build && playwright test"
+    "test:browser": "node scripts/assets.mjs --test && npm run build && playwright test",
+    "test:pages": "node scripts/assets.mjs --test && playwright test --config playwright.pages.config.js"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "6.0.0",
