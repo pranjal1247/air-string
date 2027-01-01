@@ -49,6 +49,16 @@ async function open(page, mode = 'video') {
       }
       return connect.call(this, target, ...rest)
     }
+    if (mode === 'stalled') {
+      // The video still plays when a browser stops issuing frame notifications.
+      HTMLVideoElement.prototype.requestVideoFrameCallback = () => 0
+    }
+    if (mode === 'blank') {
+      // Simulate a browser successfully transferring empty video bitmaps.
+      const nativeBitmap = window.createImageBitmap
+      window.createImageBitmap = (source, ...args) => nativeBitmap(
+        source instanceof HTMLVideoElement ? document.createElement('canvas') : source, ...args)
+    }
     window.Worker = class extends Worker {
       constructor(...args) {
         if (mode === 'fallback') throw new Error('Worker unavailable for test')
@@ -60,6 +70,12 @@ async function open(page, mode = 'video') {
             stats.results.push({ points: data.landmarks, time: data.time, elapsed: performance.now() - data.time, inference: data.inferenceMs })
           }
         })
+      }
+      set onmessage(listener) {
+        super.onmessage = event => {
+          if (mode === 'slow' && event.data.type === 'result') setTimeout(() => listener(event), 195)
+          else listener(event)
+        }
       }
       postMessage(data, ...args) {
         if (data.type === 'frame') {
@@ -100,6 +116,12 @@ async function open(page, mode = 'video') {
         nextFrame = Math.max(now, nextFrame + 1000 / 30)
         c.fillStyle = '#888'
         c.fillRect(0, 0, 960, 540)
+        if (mode === 'empty' && !stats.showHand) return
+        if (mode === 'small') {
+          // A single, more distant hand at about a quarter of frame height.
+          c.drawImage(img, 0, 0, img.width / 2, img.height, 315, 185, 140, 150)
+          return
+        }
         const h = 440
         const w = h * img.width / img.height
         c.drawImage(img, (960 - w) / 2, 50 + (stats.shift ?? 0), w, h)
@@ -116,6 +138,22 @@ async function open(page, mode = 'video') {
 
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const shots = page => page.evaluate(() => stats.sources.length)
+const litFingers = page => page.evaluate(() => {
+  const frame = stats.results.at(-1)
+  const canvas = document.querySelector('#tips')
+  const c = canvas.getContext('2d')
+  const scale = Math.max(canvas.width / 960, canvas.height / 540)
+  return (frame?.points ?? []).map(hand => hand.filter((_, i) => [4, 8, 12, 16, 20].includes(i)).filter(p => {
+    const x = canvas.width * .5 + (.5 - p.x) * 960 * scale
+    const y = canvas.height * .5 + (p.y - .5) * 540 * scale
+    const patch = c.getImageData(x - 6, y - 6, 12, 12)
+    return patch.data.some((v, i) => i % 4 === 3 && v > 225)
+  }).length)
+})
+const hasLights = page => page.evaluate(() => {
+  const c = document.getElementById('tips').getContext('2d')
+  return c.getImageData(0, 0, 1280, 720).data.some((n, i) => i % 4 === 3 && n > 240)
+})
 async function drag(page, x, a, y, b, steps = 3) {
   await page.mouse.move(x, a)
   await page.mouse.down()
@@ -210,19 +248,7 @@ test('worker loads the local model and tracks two hands with one frame in flight
     expect(await page.evaluate(() => stats.workers)).toBe(count)
     expect(await page.evaluate(() => stats.maxPending)).toEqual(1)
     expect(await page.evaluate(() => stats.times.every((t, i, a) => !i || t > a[i - 1]))).toBe(true)
-    const litFingers = () => page.evaluate(() => {
-      const frame = stats.results.at(-1)
-      const canvas = document.querySelector('#tips')
-      const c = canvas.getContext('2d')
-      const scale = Math.max(canvas.width / 960, canvas.height / 540)
-      return frame.points.map(hand => hand.filter((_, i) => [4, 8, 12, 16, 20].includes(i)).filter(p => {
-        const x = canvas.width * .5 + (.5 - p.x) * 960 * scale
-        const y = canvas.height * .5 + (p.y - .5) * 540 * scale
-        const patch = c.getImageData(x - 6, y - 6, 12, 12)
-        return patch.data.some((v, i) => i % 4 === 3 && v > 225)
-      }).length)
-    })
-    await expect.poll(litFingers).toEqual([5, 5])
+    await expect.poll(() => litFingers(page)).toEqual([5, 5])
     if (count === 1) {
       await expect.poll(() => page.evaluate(() => stats.results.length)).toBeGreaterThan(30)
       const metrics = await page.evaluate(() => {
@@ -243,7 +269,7 @@ test('worker loads the local model and tracks two hands with one frame in flight
       await expect.poll(() => shots(page)).toBeGreaterThan(silent)
     } else {
       await page.setViewportSize({ width: 1100, height: 720 })
-      await expect.poll(litFingers).toEqual([5, 5])
+      await expect.poll(() => litFingers(page)).toEqual([5, 5])
     }
     await page.mouse.move(50, 100)
     await button(page, 'Stop camera').click()
@@ -278,6 +304,43 @@ test('missing model fails visibly and releases the camera', async ({ page }) => 
   expect(errors).toEqual([])
 })
 
+for (const mode of ['stalled', 'blank', 'small', 'slow']) {
+  test('fingers stay playable with ' + mode + ' camera input', async ({ page }) => {
+    const errors = await open(page, mode)
+    await button(page, 'Start camera').click()
+    await expect(button(page, 'Stop camera')).toBeVisible()
+    await expect.poll(() => litFingers(page)).toEqual(mode === 'small' ? [5] : [5, 5])
+    if (mode !== 'small') {
+      const before = await shots(page)
+      await page.evaluate(() => { stats.shift = 74 })
+      await expect.poll(() => shots(page)).toBeGreaterThan(before)
+    }
+    expect(await page.evaluate(() => stats.maxPending)).toBe(1)
+    expect(errors).toEqual([])
+  })
+}
+
+test('an empty feed offers compatibility mode without reopening the camera', async ({ page }, testInfo) => {
+  const errors = await open(page, 'empty')
+  await button(page, 'Start camera').click()
+  const retry = button(page, 'Try compatibility mode')
+  await expect(retry).toBeVisible()
+  await expect(page.locator('#hint')).toContainText('open hand')
+  expect(await hasLights(page)).toBe(false)
+  await page.screenshot({ path: testInfo.outputPath('looking.png') })
+  await retry.click()
+  await expect(page.locator('#notice')).toContainText('compatibility mode')
+  await page.evaluate(() => { stats.showHand = true })
+  await expect.poll(() => hasLights(page)).toBe(true)
+  await expect(retry).toBeHidden()
+  expect(await page.evaluate(() => stats.constraints.length)).toBe(1)
+  expect(await page.evaluate(() => stats.stopped)).toBe(1)
+  await page.mouse.move(40, 100)
+  await button(page, 'Stop camera').click()
+  expect(await page.evaluate(() => stats.tracks[0].readyState)).toBe('ended')
+  expect(errors).toEqual([])
+})
+
 test('worker failure invokes a functioning main-thread detector', async ({ page }) => {
   const errors = await open(page, 'fallback')
   await button(page, 'Clear').click()
@@ -285,10 +348,7 @@ test('worker failure invokes a functioning main-thread detector', async ({ page 
   await expect(button(page, 'Stop camera')).toBeVisible()
   await expect(page.locator('#notice')).toContainText('compatibility mode')
   // The cleared canvas can only be lit by detected fingertips.
-  await expect.poll(() => page.evaluate(() => {
-    const c = document.getElementById('tips').getContext('2d')
-    return c.getImageData(0, 0, 1280, 720).data.some((n, i) => i % 4 === 3 && n > 240)
-  })).toBe(true)
+  await expect.poll(() => hasLights(page)).toBe(true)
   await page.mouse.move(40, 100)
   await button(page, 'Stop camera').click()
   expect(await page.evaluate(() => stats.tracks[0].readyState)).toBe('ended')

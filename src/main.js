@@ -1,5 +1,5 @@
 import './style.css'
-import { Camera } from './camera.js'
+import { Camera, capture } from './camera.js'
 import { H, cameraMap } from './geometry.js'
 import { Hands, gesture } from './hands.js'
 import { Instrument } from './instrument.js'
@@ -14,7 +14,8 @@ const help = el('help')
 const classes = document.body.classList
 const piano = new Piano()
 const hands = new Hands()
-let camera, phase = 'off', lastFrame, idleTimer, noticeTimer
+let camera, phase = 'off', idleTimer, noticeTimer
+let clearAt, lastHand, gapMs = gesture.lostMs, searching = false
 const instrument = new Instrument({
   strike(event) {
     piano.strike(event)
@@ -42,7 +43,8 @@ function refresh() {
   el('undo').disabled = !instrument.undoStack.length && !instrument.draft
   el('clear').disabled = !instrument.strings.length && !instrument.draft
   const empty = instrument.strings.length === 0
-  el('hint').textContent = {
+  el('compatibility').hidden = !searching || phase !== 'live'
+  el('hint').textContent = searching ? 'Show an open hand and wrist in good light' : {
     off: empty ? 'Drag to draw a string' : 'Drag across the strings to play',
     request: 'Allow camera access to play with your hands',
     loading: 'Loading hand tracking…',
@@ -56,12 +58,14 @@ function refresh() {
 function wake() {
   classes.remove('idle')
   clearTimeout(idleTimer)
-  if (classes.contains('tracking')) idleTimer = setTimeout(() => classes.add('idle'), 2800)
+  if (!searching && classes.contains('tracking')) idleTimer = setTimeout(() => classes.add('idle'), 2800)
 }
 
 function setPhase(state) {
   phase = state
   const running = state === 'live' || state === 'fallback'
+  searching = false
+  lastHand = running ? performance.now() : undefined
   classes.toggle('tracking', running)
   el('camera').setAttribute('aria-pressed', state !== 'off')
   el('camera').querySelector('span').textContent = state === 'off' ? 'Start camera' : running ? 'Stop camera' : 'Cancel'
@@ -74,7 +78,8 @@ function forgetHands() {
   hands.tracks = []
   instrument.stopHands()
   view.trails.clear()
-  lastFrame = undefined
+  clearAt = undefined
+  gapMs = gesture.lostMs
   redraw()
 }
 
@@ -90,10 +95,15 @@ function processFrame({ time, landmarks, labels }) {
   if (help.open || document.hidden) return
   const { width, height } = view
   const project = cameraMap(video.videoWidth, video.videoHeight, width, height)
-  const tracks = hands.read(landmarks, labels, time, project, height / (width * H))
-  instrument.hands(tracks, time)
+  const tracks = hands.read(landmarks, labels, time, project, height / (width * H), gapMs)
+  instrument.hands(tracks, time, gapMs)
   view.observe(tracks)
-  lastFrame = performance.now()
+  const now = performance.now()
+  // The next capture must wait for this inference to finish. Allow that
+  // measured delay without treating a missing hand as a continuous stroke.
+  gapMs = Math.min(capture.staleMs, Math.max(gesture.lostMs, now - time + 65))
+  clearAt = now + Math.max(250, gapMs)
+  if (tracks.some(hand => hand.visible)) lastHand = now
 }
 
 function unlock() {
@@ -111,6 +121,11 @@ el('camera').onclick = e => {
     notice(message, 8000)
   })
   camera.start()
+}
+
+el('compatibility').onclick = () => {
+  forgetHands()
+  camera?.useFallback()
 }
 
 const cancelPointers = pointerInput(canvas, instrument, unlock, redraw)
@@ -209,7 +224,13 @@ window.addEventListener('resize', () => {
   view.resize()
 })
 function animate(now) {
-  if (lastFrame && now - lastFrame > 250) forgetHands()
+  if (clearAt && now > clearAt) forgetHands()
+  const waiting = lastHand !== undefined && now - lastHand > 2200 && !help.open
+  if (searching !== waiting) {
+    searching = waiting
+    wake()
+    refresh()
+  }
   view.draw(now)
   requestAnimationFrame(animate)
 }

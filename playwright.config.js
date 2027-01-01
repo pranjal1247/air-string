@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test'
 
 const dev = 'http://127.0.0.1:5173'
 const preview = 'http://127.0.0.1:4173'
+const browser = process.env.AIR_BROWSER || 'chrome'
 
 export default defineConfig({
   testDir: './tests',
@@ -11,7 +12,7 @@ export default defineConfig({
   timeout: 45000,
   expect: { timeout: 12000 },
   use: {
-    channel: process.env.AIR_BROWSER || 'chrome',
+    ...(browser === 'firefox' ? { browserName: browser } : { channel: browser }),
     viewport: { width: 1280, height: 720 },
     screenshot: 'only-on-failure',
   },

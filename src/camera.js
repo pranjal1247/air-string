@@ -1,5 +1,5 @@
 export const capture = {
-  fps: 30, inferenceWidth: 768, staleMs: 180,
+  fps: 30, inferenceWidth: 768, staleMs: 400,
 }
 
 function release(stream) {
@@ -10,10 +10,11 @@ export class Camera {
   stopped = false
   busy = false
   lastTime = -Infinity
-  lastFrame = -1
-  latest = -Infinity
+  pending = false
   inputWidth = capture.inferenceWidth
   slowFrames = 0
+  misses = 0
+  tallInput = false
   fallback = false
 
   constructor(video, onFrame, status, failure) {
@@ -106,7 +107,7 @@ export class Camera {
     this.cancelFrame()
     this.busy = true
     this.status('loading')
-    console.warn('Using main-thread hand detection', reason)
+    if (reason) console.warn('Using main-thread hand detection', reason)
     try {
       const { createDetector, detect } = await import('./landmarker.js')
       if (this.stopped) return
@@ -129,40 +130,50 @@ export class Camera {
 
   ready() {
     this.status(this.fallback ? 'fallback' : 'live')
-    this.schedule()
-  }
-
-  schedule() {
-    const v = this.video
-    this.frameId = v.requestVideoFrameCallback
-      ? v.requestVideoFrameCallback(this.tick)
-      : requestAnimationFrame(this.tick)
+    this.lastCallback = -Infinity
+    this.lastFrame = -1
+    this.videoId = this.video.requestVideoFrameCallback?.(this.tick)
+    this.pollId = requestAnimationFrame(this.poll)
   }
 
   cancelFrame() {
-    if (this.frameId === undefined) return
-    if (this.video.cancelVideoFrameCallback) this.video.cancelVideoFrameCallback(this.frameId)
-    else cancelAnimationFrame(this.frameId)
-    this.frameId = undefined
+    if (this.videoId !== undefined) this.video.cancelVideoFrameCallback?.(this.videoId)
+    cancelAnimationFrame(this.pollId)
+    this.pending = false
   }
 
-  tick = (now, metadata) => {
+  tick = () => {
     if (this.stopped) return
-    this.schedule()
+    this.videoId = this.video.requestVideoFrameCallback(this.tick)
+    this.lastCallback = performance.now()
+    this.queueFrame()
+  }
+
+  // Some browsers keep playing a MediaStream without delivering frame
+  // callbacks. Follow the playback clock until notifications resume.
+  poll = () => {
+    if (this.stopped) return
+    this.pollId = requestAnimationFrame(this.poll)
+    if (performance.now() - this.lastCallback > 200 && this.video.currentTime !== this.lastFrame) {
+      this.queueFrame()
+    }
+  }
+
+  queueFrame() {
     const video = this.video
-    const frame = metadata?.mediaTime ?? video.currentTime
-    if (frame === this.lastFrame || video.readyState < 2) return
-    this.lastFrame = frame
-    this.latest = now
+    if (video.readyState < 2 || !video.videoWidth || !video.videoHeight || document.hidden) return
+    this.lastFrame = video.currentTime
+    this.pending = true
     this.pump()
   }
 
   pump() {
-    // Remember only the timestamp of the newest frame. If a frame arrived
-    // during inference, sample the current video immediately on completion.
-    const now = this.latest
-    if (this.stopped || this.busy || document.hidden || now - this.lastTime < 1000 / capture.fps - 5
-      || performance.now() - now > 80) return
+    // Sample the current video once the detector is free. A callback's
+    // timestamp can be much older than the pixels we actually read.
+    const now = performance.now()
+    if (this.stopped || this.busy || !this.pending || document.hidden
+      || now - this.lastTime < 1000 / capture.fps - 5) return
+    this.pending = false
     this.busy = true
     this.lastTime = now
     if (this.worker) this.send(now)
@@ -175,23 +186,38 @@ export class Camera {
     }
   }
 
+  snapshot() {
+    const video = this.video
+    const width = Math.min(this.inputWidth, video.videoWidth)
+    const aspect = video.videoHeight / video.videoWidth
+    if (!this.surface) {
+      return createImageBitmap(video, {
+        resizeWidth: width, resizeHeight: Math.round(width * aspect), resizeQuality: 'low',
+      })
+    }
+    // Also try a 4:3 input for small hands in a wide feed. Preserve both
+    // edges and map the normalized results back onto the original video.
+    const height = Math.round(width * (this.tallInput ? Math.max(aspect, .75) : aspect))
+    const { canvas } = this.surface
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width
+      canvas.height = height
+    }
+    this.surface.drawImage(video, 0, 0, width, height)
+    return createImageBitmap(canvas)
+  }
+
   async send(time) {
     const worker = this.worker
-    const video = this.video
     let bitmap
     try {
-      const width = Math.min(this.inputWidth, video.videoWidth)
-      bitmap = await createImageBitmap(video, {
-        resizeWidth: width, resizeHeight: Math.round(width * video.videoHeight / video.videoWidth),
-        resizeQuality: 'low',
-      })
-      if (this.stopped || this.worker !== worker || performance.now() - time > capture.staleMs) {
-        this.busy = false
+      this.timer = setTimeout(() => this.useFallback(new Error('Frame timed out')), 3000)
+      bitmap = await this.snapshot()
+      if (this.stopped || this.worker !== worker) {
         bitmap.close()
         return
       }
       worker.postMessage({ type: 'frame', time, bitmap }, [bitmap])
-      this.timer = setTimeout(() => this.useFallback(new Error('Frame timed out')), 3000)
     } catch (e) {
       bitmap?.close()
       this.useFallback(e)
@@ -200,11 +226,21 @@ export class Camera {
 
   finish(result) {
     this.busy = false
+    if (this.stopped || document.hidden) return
+    const elapsed = performance.now() - result.time
     // Allow for startup compilation and occasional spikes. Reduce upload cost
     // only if the detector is consistently missing its frame budget.
-    this.slowFrames = result.inferenceMs > 1000 / capture.fps ? this.slowFrames + 1 : 0
-    if (this.slowFrames === 8) this.inputWidth = Math.min(544, this.inputWidth)
-    if (!this.stopped && performance.now() - result.time <= capture.staleMs) this.onFrame(result)
+    this.slowFrames = elapsed > 1000 / capture.fps ? this.slowFrames + 1 : 0
+    if (this.slowFrames === 5) this.inputWidth = Math.min(544, this.inputWidth)
+    this.misses = result.landmarks.length ? 0 : this.misses + 1
+    if (this.worker && this.misses >= 6) {
+      // Some browsers transfer blank video bitmaps without an error.
+      // Retry through a 2D canvas without interrupting the visible feed.
+      this.surface ??= document.createElement('canvas').getContext('2d', { alpha: false })
+      this.tallInput = !this.tallInput
+      this.misses = 0
+    }
+    if (elapsed <= capture.staleMs) this.onFrame(result)
     if (this.worker) this.pump()
   }
 

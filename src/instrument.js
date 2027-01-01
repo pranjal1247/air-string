@@ -136,9 +136,9 @@ export class Instrument {
     }
   }
 
-  sweep(id, p, time) {
+  sweep(id, p, time, gapMs) {
     if (!inside(p) || this.holds.has(id)) return this.strokes.reset(id)
-    const events = this.strokes.sample(id, p, time, this.strings)
+    const events = this.strokes.sample(id, p, time, this.strings, gapMs)
     for (const e of events) this.strike?.(e)
   }
 
@@ -147,7 +147,7 @@ export class Instrument {
     if (string) this.strike?.({ string, u: .5, direction: 1, strength: .7 })
   }
 
-  hands(tracks, time) {
+  hands(tracks, time, gapMs) {
     const closed = tracks.filter(t => t.closed)
     for (const id of this.pinches) {
       if (!closed.some(t => t.id === id)) {
@@ -180,7 +180,7 @@ export class Instrument {
         const id = finger(hand.id, i)
         active.add(id)
         if (hand.fresh) this.strokes.reset(id)
-        this.sweep(id, p, time)
+        this.sweep(id, p, time, gapMs)
       })
     }
     for (const key of this.strokes.fingers.keys()) {

@@ -63,7 +63,7 @@ function assign(tracks, detections, time) {
 
 function update(track, detection, time) {
   const dt = time - track.time
-  track.fresh = !track.visible || dt > gesture.lostMs || dt <= 0
+  track.fresh = !track.visible || dt <= 0
   const velocity = axis => track.fresh ? 0 : clamp(
     (detection.center[axis] - track.center[axis]) / dt, -.002, .002)
   track.vx = velocity('x')
@@ -104,7 +104,7 @@ export class Hands {
   tracks = []
   next = 0
 
-  read(landmarks, labels, time, project = p => p, aspect = 1) {
+  read(landmarks, labels, time, project = p => p, aspect = 1, gapMs = gesture.lostMs) {
     const detections = []
     landmarks.slice(0, 2).forEach((points, i) => {
       if ([0, 5, 9, 13, 17, ...tips].every(k =>
@@ -112,7 +112,7 @@ export class Hands {
         detections.push(measure(points.map(p => p && project(p)), labels[i], aspect))
       }
     })
-    const recent = this.tracks.filter(h => time - h.time <= gesture.lostMs)
+    const recent = this.tracks.filter(h => time - h.time <= (h.visible ? gapMs : gesture.lostMs))
     const matches = assign(recent, detections, time)
     const active = detections.map((d, i) => update(matches[i] || {
       id: 'hand' + this.next++, closed: false, quietUntil: 0,

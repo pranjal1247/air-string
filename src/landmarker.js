@@ -9,9 +9,9 @@ export async function createDetector(base, moduleWorker) {
     baseOptions: { modelAssetBuffer, delegate: 'CPU' },
     runningMode: 'VIDEO',
     numHands: 2,
-    minHandDetectionConfidence: .53,
-    minHandPresenceConfidence: .5,
-    minTrackingConfidence: .5,
+    minHandDetectionConfidence: .35,
+    minHandPresenceConfidence: .4,
+    minTrackingConfidence: .45,
   })
 }
 

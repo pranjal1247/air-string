@@ -92,6 +92,24 @@ test('disappearance and return reset motion history immediately and eventually r
   assert.equal(hits.length, 5)
 })
 
+test('slow consecutive detections can pluck, but a dropped hand or a stall breaks the stroke', () => {
+  const { hands, hits, instrument } = setup()
+  instrument.restore([{ a: { x: .1, y: .24 }, b: { x: .7, y: .24 } }])
+  function sample(time, y) {
+    const gapMs = 320
+    const points = y ? [hand(.3, y, .9)] : []
+    const tracks = hands.read(points, [], time, undefined, 1, gapMs)
+    instrument.hands(tracks, time, gapMs)
+  }
+  sample(0, .18)
+  sample(255, .31)
+  assert.equal(hits.length, 5)
+  sample(510)
+  sample(765, .18)
+  sample(1400, .31)
+  assert.equal(hits.length, 5)
+})
+
 test('endpoint takes priority. Held string can still ring and bend from an independent hand', () => {
   const { frame, hits, bends, instrument: i } = setup()
   i.restore([{ a: { x: .18, y: .2 }, b: { x: .7, y: .2 } }])

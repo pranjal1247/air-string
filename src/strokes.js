@@ -10,7 +10,7 @@ export function intensity(speed) {
 
 // Maintain a separate Schmitt trigger for every fingertip/string pair.
 // A crossing inside the quiet band is pending until we exit on the far side.
-function observe(state, string, point, time) {
+function observe(state, string, point, time, maxGapMs) {
   const { a, b } = string
   const length = dist(a, b)
   if (length < .0001) return
@@ -20,7 +20,7 @@ function observe(state, string, point, time) {
   const d = distance(point)
   const side = Math.sign(d)
   const dt = time - state.time
-  if (!state.p || dt > stroke.maxGapMs || dt <= 0) {
+  if (!state.p || dt > maxGapMs || dt <= 0) {
     state.side = 0
     state.candidate = null
   } else if (state.side && side !== state.side) {
@@ -46,7 +46,7 @@ function observe(state, string, point, time) {
   let event
   if (state.side === side) state.candidate = null
   if (state.side && state.side !== side && Math.abs(d) >= stroke.dead) {
-    if (state.candidate && time - state.candidate.time <= stroke.maxGapMs && time - state.last >= stroke.debounceMs) {
+    if (state.candidate && time - state.candidate.time <= maxGapMs && time - state.last >= stroke.debounceMs) {
       event = state.candidate
       state.last = time
     }
@@ -65,13 +65,13 @@ export class Strokes {
     else this.fingers.delete(id)
   }
 
-  sample(id, point, time, strings) {
+  sample(id, point, time, strings, maxGapMs = stroke.maxGapMs) {
     if (!this.fingers.has(id)) this.fingers.set(id, new Map())
     const states = this.fingers.get(id)
     const events = []
     for (const string of strings) {
       if (!states.has(string.id)) states.set(string.id, { last: -Infinity })
-      const event = observe(states.get(string.id), string, point, time)
+      const event = observe(states.get(string.id), string, point, time, maxGapMs)
       if (event) events.push(event)
     }
     return events.sort((a, b) => a.time - b.time)

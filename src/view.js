@@ -188,7 +188,8 @@ export class View {
     const c = this.tips
     for (const [id, trail] of this.trails) {
       const { color, points } = trail
-      while (points.length && now - points[0].now > 190) points.shift()
+        // Retain a live fingertip between slow frames, even after its trail fades.
+        while (points.length > (trail.live ? 1 : 0) && now - points[0].now > 190) points.shift()
       if (!points.length) {
         this.trails.delete(id)
         continue
