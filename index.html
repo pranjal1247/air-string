@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080a15">
+  <title>Air String</title>
+  <link rel="icon" href="./mark.svg">
+</head>
+<body>
+  <main>
+    <canvas id="ambient" aria-hidden="true"></canvas>
+    <video id="webcam" muted playsinline aria-hidden="true"></video>
+    <div class="shade"></div>
+    <canvas id="stage" aria-label="Air String instrument. Drag across a string to play. Press keys 1 through 8 to play individual strings." tabindex="0"></canvas>
+    <canvas id="tips" aria-hidden="true"></canvas>
+    <header class="chrome">
+      <h1><img src="./mark.svg" alt="">Air String</h1>
+      <div class="utilities">
+        <button id="guide" aria-label="How to play" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2"/><path d="M9.4 9.2a2.65 2.65 0 1 1 4.5 1.9c-1.1 1.1-1.9 1-1.9 2.5M12 16.65v.1"/></svg>
+          <span>How to play</span>
+        </button>
+        <div class="divider"></div>
+        <button id="sound" aria-label="Mute" title="Mute (M)" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4.2v14.4L7 15H3z"/>
+            <path class="on" d="M15.6 8a6 6 0 0 1 0 8M18.5 4.9a10 10 0 0 1 0 14.2"/>
+            <path class="off" d="m16.5 9.5 5 5m0-5-5 5"/>
+          </svg>
+        </button>
+        <button id="fullscreen" aria-label="Fullscreen" title="Fullscreen (F)">
+          <svg viewBox="0 0 24 24">
+            <path class="on" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
+            <path class="off" d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+    <section class="controls chrome" aria-label="Instrument controls">
+      <div class="hint">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg>
+        <span id="hint"></span>
+      </div>
+      <div class="toolbar">
+        <button id="camera">
+          <svg viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="13.5" height="13" rx="3"/>
+            <path class="on" d="m16 10 5.5-3.5v11L16 14Z"/>
+            <path class="off" d="m16 10 5.5-3.5v11L16 14ZM3 3l18 18"/>
+          </svg>
+          <span>Start camera</span>
+        </button>
+        <div class="divider"></div>
+        <button id="demo" title="Restore demo layout (D)" aria-label="Demo layout">
+          <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>
+          <span>Demo layout</span>
+        </button>
+        <button id="undo" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>
+          <svg viewBox="0 0 24 24"><path d="M4 10h10a6 6 0 0 1 0 12h-3M9 5l-5 5 5 5" transform="translate(0 -1.5)"/></svg>
+          <span>Undo</span>
+        </button>
+        <button id="clear" aria-label="Clear" title="Clear strings (C)">
+          <svg viewBox="0 0 24 24"><path d="M3.5 6.5h17M9 6V3.5h6V6M6 7l.9 12a2 2 0 0 0 2 1.8h6.2a2 2 0 0 0 2-1.8L18 7M10 10.5v6.2m4-6.2v6.2"/></svg>
+          <span>Clear</span>
+        </button>
+      </div>
+    </section>
+    <div id="notice" role="status" hidden></div>
+    <span id="status" class="sr-only" role="status"></span>
+  </main>
+  <dialog id="help" aria-labelledby="title">
+    <div class="heading">
+      <h2 id="title">How to play</h2>
+      <button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+    <p class="privacy">Your camera stays on this device. No microphone required.</p>
+    <dl>
+      <dt>Make a string</dt>
+      <dd>Touch thumb, index and middle fingertips together on each hand. Pull your hands apart, then open them to leave the string in place.</dd>
+      <dt>Pluck or strum</dt>
+      <dd>Sweep a fingertip across one or more strings. Move faster for a louder sound.</dd>
+      <dt>Bend a note</dt>
+      <dd>Pinch a glowing end and move it while the note rings. Shorten the string to raise the pitch. Play with your free hand.</dd>
+      <dt>Without a camera</dt>
+      <dd>Drag across strings to play or drag a bead to tune. Hold on empty space, then drag to draw. You can also use Shift + drag, or play with keys 1–8.</dd>
+    </dl>
+    <div class="settings">
+      <label>Pinch sensitivity <output for="sensitivity"></output><input id="sensitivity" type="range" min="20" max="60" step="1" value="40"></label>
+      <label>Hand smoothing <output for="smoothing"></output><input id="smoothing" type="range" min="0" max="100" step="5" value="55"></label>
+    </div>
+  </dialog>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

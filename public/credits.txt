@@ -1,0 +1,43 @@
+AIR STRING
+
+Reference
+The instrument and gestures were inspired by @alapanxart and @alapanx.
+https://www.instagram.com/reel/DhlTF3mprmZ/
+No footage, backing track or Instagram interface is bundled.
+
+Piano
+Salamander Grand Piano by Alexander Holm, Yamaha C5
+Licensed under Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+https://github.com/Tonejs/audio/blob/efd8296360f9526e379bfbe5c1698ff54d6a1d34/salamander/README
+https://github.com/Tonejs/Tone.js/blob/dev/examples/sampler.html
+
+Air String includes 20 unmodified isolated MP3 notes from Tone.js's Salamander
+set, every minor third from C2 to A6. Web Audio skips leading silence, changes
+playback rate and gain, compresses peaks and fades voices during playback.
+
+Hand tracking
+MediaPipe Tasks Vision 0.10.35, the MediaPipe Authors, Apache License 2.0
+https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.35
+https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker?tab=Web
+Google Hand Landmarker float16 bundle, version 1, unmodified
+https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+
+Worker implementation adapted from the following Google examples
+Copyright 2026 The MediaPipe Authors, Apache License 2.0
+https://github.com/google-ai-edge/mediapipe-samples-web/blob/main/src/workers/hand-landmarker.worker.ts
+https://github.com/google-ai-edge/mediapipe-samples-web/blob/main/src/workers/base-worker.ts
+Air String uses local assets, video mode only, one frame at a time, CPU
+inference, timestamp checks and a main-thread fallback.
+https://www.apache.org/licenses/LICENSE-2.0
+See licenses/Apache-2.0.txt.
+
+The optional browser tests use Google's MediaPipe two-hand test fixture.
+It is outside the app bundle.
+https://storage.googleapis.com/mediapipe-assets/right_hands.jpg
+
+Type
+Manrope by the Manrope Project Authors, SIL Open Font License 1.1
+See licenses/Manrope-OFL.txt.
+IBM Plex Mono by IBM Corp., SIL Open Font License 1.1
+See licenses/Plex-OFL.txt.
